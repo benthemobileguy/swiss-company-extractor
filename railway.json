@@ -1,0 +1,9 @@
+{
+  "build": {
+    "builder": "DOCKERFILE"
+  },
+  "deploy": {
+    "startCommand": "python manage.py migrate && python manage.py collectstatic --noinput && gunicorn swiss_company_extractor.wsgi:application --bind 0.0.0.0:$PORT",
+    "healthcheckPath": "/admin/"
+  }
+}

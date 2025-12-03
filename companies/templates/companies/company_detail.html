@@ -1,0 +1,226 @@
+{% extends 'companies/base.html' %}
+
+{% block title %}{{ company.name }} - Swiss Company Extractor{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <!-- Company Information -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h4 class="mb-0">
+                    <i class="fas fa-building me-2"></i>
+                    {{ company.name }}
+                    {% if company.legal_form %}
+                        <span class="badge bg-secondary ms-2">{{ company.legal_form }}</span>
+                    {% endif %}
+                </h4>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6 class="text-muted">Company Details</h6>
+                        <table class="table table-borderless">
+                            <tr>
+                                <td><strong>UID:</strong></td>
+                                <td>
+                                    {% if company.uid %}
+                                        <code>{{ company.uid }}</code>
+                                    {% else %}
+                                        <span class="text-muted">Not available</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong>Legal Form:</strong></td>
+                                <td>{{ company.legal_form|default:"Not specified" }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Created:</strong></td>
+                                <td>{{ company.created_at|date:"d.m.Y H:i" }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Last Updated:</strong></td>
+                                <td>{{ company.updated_at|date:"d.m.Y H:i" }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <h6 class="text-muted">Address Information</h6>
+                        <table class="table table-borderless">
+                            <tr>
+                                <td><strong>Street:</strong></td>
+                                <td>{{ company.street_address|default:"Not specified" }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>ZIP Code:</strong></td>
+                                <td>{{ company.zip_code|default:"Not specified" }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>City:</strong></td>
+                                <td>{{ company.city|default:"Not specified" }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Canton:</strong></td>
+                                <td>{{ company.canton|default:"Not specified" }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+                
+                {% if company.purpose %}
+                <div class="row mt-4">
+                    <div class="col-12">
+                        <h6 class="text-muted">Company Purpose</h6>
+                        <p class="text-justify">{{ company.purpose }}</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Publications History -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-history me-2"></i>
+                    Publications History ({{ publications.count }})
+                </h5>
+            </div>
+            <div class="card-body p-0">
+                {% if publications %}
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Publication Date</th>
+                                <th>Announcement Type</th>
+                                <th>Processed</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for publication in publications %}
+                            <tr>
+                                <td>{{ publication.publication_date|date:"d.m.Y" }}</td>
+                                <td>
+                                    <span class="badge badge-{{ publication.announcement_type }}">
+                                        {{ publication.get_announcement_type_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if publication.processed %}
+                                        <span class="badge bg-success">
+                                            <i class="fas fa-check me-1"></i>Processed
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-warning">
+                                            <i class="fas fa-clock me-1"></i>Pending
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <button type="button" class="btn btn-sm btn-outline-info" 
+                                            data-bs-toggle="modal" 
+                                            data-bs-target="#publicationModal{{ publication.id }}">
+                                        <i class="fas fa-eye me-1"></i>View Content
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i class="fas fa-file-alt fa-2x text-muted mb-2"></i>
+                    <p class="text-muted">No publications found for this company.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Sidebar -->
+    <div class="col-md-4">
+        <!-- Quick Actions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="mb-0">Quick Actions</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{% url 'companies:generate_pdf' company.id %}" 
+                       class="btn btn-danger">
+                        <i class="fas fa-file-pdf me-2"></i>Generate PDF Report
+                    </a>
+                    
+                    <a href="{% url 'admin:companies_company_change' company.id %}" 
+                       class="btn btn-outline-primary">
+                        <i class="fas fa-edit me-2"></i>Edit Company
+                    </a>
+                    
+                    <a href="{% url 'companies:dashboard' %}" 
+                       class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-2"></i>Back to Dashboard
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Company Statistics -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0">Statistics</h6>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <h4 class="text-primary">{{ publications.count }}</h4>
+                        <small class="text-muted">Total Publications</small>
+                    </div>
+                    <div class="col-6">
+                        <h4 class="text-success">{{ publications|length }}</h4>
+                        <small class="text-muted">Days Active</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Publication Content Modals -->
+{% for publication in publications %}
+<div class="modal fade" id="publicationModal{{ publication.id }}" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    Publication Content - {{ publication.publication_date|date:"d.m.Y" }}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <span class="badge badge-{{ publication.announcement_type }} me-2">
+                        {{ publication.get_announcement_type_display }}
+                    </span>
+                    {% if publication.processed %}
+                        <span class="badge bg-success">Processed</span>
+                    {% else %}
+                        <span class="badge bg-warning">Pending</span>
+                    {% endif %}
+                </div>
+                <div class="bg-light p-3 rounded">
+                    <pre class="mb-0" style="white-space: pre-wrap; font-size: 0.9em;">{{ publication.raw_content }}</pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}

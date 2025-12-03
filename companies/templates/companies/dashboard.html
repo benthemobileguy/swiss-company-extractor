@@ -1,0 +1,232 @@
+{% extends 'companies/base.html' %}
+
+{% block title %}Dashboard - Swiss Company Extractor{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- Statistics Cards -->
+    <div class="col-md-6 mb-4">
+        <div class="card stats-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h6 class="card-title text-muted">New Registrations Today</h6>
+                        <h2 class="text-success">{{ new_registrations_count }}</h2>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-plus-circle fa-2x text-success"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6 mb-4">
+        <div class="card stats-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h6 class="card-title text-muted">Modifications Today</h6>
+                        <h2 class="text-warning">{{ modifications_count }}</h2>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-edit fa-2x text-warning"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters Section -->
+<div class="filter-section">
+    <h5 class="mb-3"><i class="fas fa-filter me-2"></i>Filters</h5>
+    
+    <form method="get" class="row g-3">
+        <div class="col-md-3">
+            <label for="date" class="form-label">Publication Date</label>
+            <input type="date" class="form-control" id="date" name="date" value="{{ current_date }}" placeholder="Leave empty for last 7 days">
+        </div>
+        
+        <div class="col-md-3">
+            <label for="type" class="form-label">Announcement Type</label>
+            <select class="form-select" id="type" name="type">
+                <option value="all" {% if current_type == 'all' %}selected{% endif %}>All Types</option>
+                {% for type_key, type_name in announcement_types %}
+                <option value="{{ type_key }}" {% if current_type == type_key %}selected{% endif %}>
+                    {{ type_name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="col-md-4">
+            <label for="search" class="form-label">Search</label>
+            <input type="text" class="form-control" id="search" name="search" 
+                   value="{{ current_search }}" placeholder="Company name, UID, or city">
+        </div>
+        
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="submit" class="btn btn-primary w-100">
+                <i class="fas fa-search me-2"></i>Filter
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- Export Section -->
+<div class="row mb-3">
+    <div class="col-md-12">
+        <div class="d-flex justify-content-between align-items-center">
+            <h5><i class="fas fa-table me-2"></i>Companies ({{ page_obj.paginator.count }} total)</h5>
+            
+            <div class="btn-group" role="group">
+                <a href="{% url 'companies:export_csv' %}?{{ request.GET.urlencode }}" 
+                   class="btn btn-outline-success">
+                    <i class="fas fa-file-csv me-2"></i>Export CSV
+                </a>
+                <a href="{% url 'companies:export_excel' %}?{{ request.GET.urlencode }}" 
+                   class="btn btn-outline-primary">
+                    <i class="fas fa-file-excel me-2"></i>Export Excel
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Companies Table -->
+<div class="card">
+    <div class="card-body p-0">
+        {% if companies %}
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Company Name</th>
+                        <th>UID</th>
+                        <th>Legal Form</th>
+                        <th>Location</th>
+                        <th>Type</th>
+                        <th>Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for company in companies %}
+                    {% with latest_pub=company.publications.first %}
+                    <tr>
+                        <td>
+                            <strong>{{ company.name }}</strong>
+                            {% if company.purpose %}
+                            <br><small class="text-muted">{{ company.purpose|truncatechars:80 }}</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if company.uid %}
+                                <code>{{ company.uid }}</code>
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if company.legal_form %}
+                                <span class="badge bg-secondary">{{ company.legal_form }}</span>
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if company.city %}
+                                {{ company.zip_code }} {{ company.city }}
+                                {% if company.canton %}
+                                    <br><small class="text-muted">{{ company.canton }}</small>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if latest_pub %}
+                                <span class="badge badge-{{ latest_pub.announcement_type }}">
+                                    {{ latest_pub.get_announcement_type_display }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if latest_pub %}
+                                {{ latest_pub.publication_date|date:"d.m.Y" }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm" role="group">
+                                <a href="{% url 'companies:company_detail' company.id %}" 
+                                   class="btn btn-outline-primary" title="View Details">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                <a href="{% url 'companies:generate_pdf' company.id %}" 
+                                   class="btn btn-outline-danger" title="Generate PDF">
+                                    <i class="fas fa-file-pdf"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- Pagination -->
+        {% if is_paginated %}
+        <div class="card-footer">
+            <nav aria-label="Companies pagination">
+                <ul class="pagination pagination-sm justify-content-center mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page=1&{{ request.GET.urlencode }}">First</a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}&{{ request.GET.urlencode }}">Previous</a>
+                        </li>
+                    {% endif %}
+                    
+                    <li class="page-item active">
+                        <span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    </li>
+                    
+                    {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}&{{ request.GET.urlencode }}">Next</a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&{{ request.GET.urlencode }}">Last</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+        
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-search fa-3x text-muted mb-3"></i>
+            <h5 class="text-muted">No companies found</h5>
+            <p class="text-muted">Try adjusting your filters or check back later for new publications.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Auto-submit form when date/type changes
+document.getElementById('date').addEventListener('change', function() {
+    this.form.submit();
+});
+
+document.getElementById('type').addEventListener('change', function() {
+    this.form.submit();
+});
+</script>
+{% endblock %}
