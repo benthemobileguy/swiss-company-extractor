@@ -1,9 +1,14 @@
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, get_object_or_404, redirect
 from django.http import HttpResponse, JsonResponse
 from django.db.models import Q, Count
 from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth import login, logout
+from django.contrib.auth.decorators import login_required
 from django.utils.decorators import method_decorator
 from django.views.generic import ListView
+from django.contrib import messages
+from django.urls import reverse
+from .forms import CustomLoginForm, CustomUserCreationForm, CompanySearchForm
 from datetime import date, timedelta
 import csv
 import os
@@ -33,6 +38,13 @@ class DashboardView(ListView):
     @method_decorator(staff_member_required)
     def dispatch(self, request, *args, **kwargs):
         return super().dispatch(request, *args, **kwargs)
+    
+    def get_template_names(self):
+        """Switch between regular and professional templates"""
+        if (self.request.GET.get('professional') == 'true' or 
+            self.kwargs.get('professional')):
+            return ['companies/dashboard_professional.html']
+        return ['companies/dashboard.html']
     
     def get_queryset(self):
         queryset = Company.objects.prefetch_related('publications')
@@ -85,6 +97,30 @@ class DashboardView(ListView):
             announcement_type='modification'
         ).count()
         
+        # Additional stats for professional template
+        context['total_companies'] = Company.objects.count()
+        context['total_publications'] = Publication.objects.count()
+        
+        # Calculate growth percentage (simplified)
+        yesterday = today - timedelta(days=1)
+        yesterday_registrations = Publication.objects.filter(
+            publication_date=yesterday,
+            announcement_type='registration'
+        ).count()
+        
+        if yesterday_registrations > 0:
+            growth = ((context['new_registrations_count'] - yesterday_registrations) / yesterday_registrations) * 100
+            context['new_registrations_growth'] = round(growth, 1)
+        else:
+            context['new_registrations_growth'] = 100 if context['new_registrations_count'] > 0 else 0
+        
+        # Weekly publications count
+        week_ago = today - timedelta(days=7)
+        context['weekly_publications'] = Publication.objects.filter(
+            publication_date__gte=week_ago,
+            publication_date__lte=today
+        ).count()
+        
         # Current filters
         context['current_date'] = self.request.GET.get('date', '')
         context['current_type'] = self.request.GET.get('type', 'all')
@@ -96,15 +132,20 @@ class DashboardView(ListView):
         return context
 
 @staff_member_required
-def company_detail(request, company_id):
+def company_detail(request, company_id, professional=False):
     company = get_object_or_404(Company, id=company_id)
     publications = company.publications.all().order_by('-publication_date')
+    
+    # Choose template based on professional parameter
+    template_name = 'companies/company_detail.html'
+    if request.GET.get('professional') == 'true' or professional:
+        template_name = 'companies/company_detail_professional.html'
     
     context = {
         'company': company,
         'publications': publications,
     }
-    return render(request, 'companies/company_detail.html', context)
+    return render(request, template_name, context)
 
 @staff_member_required
 def export_csv(request):

@@ -1,0 +1,746 @@
+{% extends 'companies/base_professional.html' %}
+
+{% block title %}Professional Dashboard - Swiss Company Extractor{% endblock %}
+{% block page_title %}Business Intelligence Dashboard{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Chart Container */
+    .chart-container {
+        position: relative;
+        height: 300px;
+        width: 100%;
+    }
+    
+    /* Advanced Stats Grid */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 1.5rem;
+        margin-bottom: 2rem;
+    }
+    
+    /* Data Table Enhancements */
+    .data-table-container {
+        background: var(--swiss-white);
+        border-radius: var(--border-radius-lg);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+    }
+    
+    .table-header {
+        background: linear-gradient(135deg, var(--gray-50) 0%, var(--gray-100) 100%);
+        padding: 1.5rem 2rem;
+        border-bottom: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+    
+    .table-title {
+        font-size: var(--font-size-xl);
+        font-weight: 700;
+        color: var(--gray-900);
+        margin: 0;
+    }
+    
+    .table-actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+    
+    /* Filters Enhancement */
+    .filters-modern {
+        background: var(--swiss-white);
+        border-radius: var(--border-radius-lg);
+        box-shadow: var(--shadow);
+        padding: 2rem;
+        margin-bottom: 2rem;
+    }
+    
+    .filter-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 1.5rem;
+        align-items: end;
+    }
+    
+    .filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+    
+    .filter-label {
+        font-weight: 600;
+        color: var(--gray-700);
+        font-size: var(--font-size-sm);
+    }
+    
+    .filter-input {
+        padding: 0.75rem;
+        border: 1px solid var(--gray-300);
+        border-radius: var(--border-radius);
+        font-size: var(--font-size-sm);
+        transition: var(--transition-fast);
+        background-color: var(--swiss-white);
+    }
+    
+    .filter-input:focus {
+        outline: none;
+        border-color: var(--primary-500);
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+    
+    /* Company Row Enhancements */
+    .company-row {
+        transition: var(--transition-fast);
+        border-left: 3px solid transparent;
+    }
+    
+    .company-row:hover {
+        background-color: var(--primary-50);
+        border-left-color: var(--primary-500);
+        transform: translateX(2px);
+    }
+    
+    .company-name {
+        font-weight: 600;
+        color: var(--gray-900);
+        margin-bottom: 0.25rem;
+    }
+    
+    .company-purpose {
+        color: var(--gray-600);
+        font-size: var(--font-size-sm);
+        line-height: 1.4;
+    }
+    
+    .uid-code {
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+        background-color: var(--gray-100);
+        padding: 0.25rem 0.5rem;
+        border-radius: 4px;
+        font-size: var(--font-size-xs);
+        font-weight: 600;
+        color: var(--gray-800);
+    }
+    
+    .location-info {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+    
+    .location-primary {
+        font-weight: 500;
+        color: var(--gray-900);
+    }
+    
+    .location-secondary {
+        color: var(--gray-600);
+        font-size: var(--font-size-xs);
+    }
+    
+    /* Action Buttons */
+    .action-buttons {
+        display: flex;
+        gap: 0.5rem;
+    }
+    
+    .action-btn {
+        width: 36px;
+        height: 36px;
+        border: none;
+        border-radius: var(--border-radius);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: var(--transition-fast);
+        text-decoration: none;
+        font-size: var(--font-size-sm);
+    }
+    
+    .action-btn.view {
+        background-color: var(--primary-100);
+        color: var(--primary-700);
+    }
+    
+    .action-btn.view:hover {
+        background-color: var(--primary-200);
+        transform: translateY(-1px);
+    }
+    
+    .action-btn.pdf {
+        background-color: var(--danger-100);
+        color: var(--danger-700);
+    }
+    
+    .action-btn.pdf:hover {
+        background-color: var(--danger-200);
+        transform: translateY(-1px);
+    }
+    
+    /* Pagination Modern */
+    .pagination-modern {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 1.5rem 2rem;
+        background-color: var(--gray-50);
+        border-top: 1px solid var(--gray-200);
+    }
+    
+    .pagination-modern .page-btn {
+        padding: 0.5rem 1rem;
+        border: 1px solid var(--gray-300);
+        background-color: var(--swiss-white);
+        color: var(--gray-700);
+        text-decoration: none;
+        border-radius: var(--border-radius);
+        font-weight: 500;
+        transition: var(--transition-fast);
+    }
+    
+    .pagination-modern .page-btn:hover {
+        background-color: var(--primary-500);
+        color: var(--swiss-white);
+        border-color: var(--primary-500);
+    }
+    
+    .pagination-modern .page-btn.active {
+        background-color: var(--primary-600);
+        color: var(--swiss-white);
+        border-color: var(--primary-600);
+    }
+    
+    .pagination-info {
+        color: var(--gray-600);
+        font-size: var(--font-size-sm);
+    }
+    
+    /* Empty State */
+    .empty-state {
+        text-align: center;
+        padding: 4rem 2rem;
+        color: var(--gray-500);
+    }
+    
+    .empty-state-icon {
+        width: 80px;
+        height: 80px;
+        margin: 0 auto 1.5rem;
+        background: linear-gradient(135deg, var(--gray-200), var(--gray-300));
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+        color: var(--gray-400);
+    }
+    
+    .empty-state-title {
+        font-size: var(--font-size-xl);
+        font-weight: 600;
+        color: var(--gray-700);
+        margin-bottom: 0.5rem;
+    }
+    
+    .empty-state-text {
+        color: var(--gray-600);
+        max-width: 400px;
+        margin: 0 auto;
+    }
+    
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+        .stats-grid {
+            grid-template-columns: 1fr;
+            gap: 1rem;
+        }
+        
+        .filter-row {
+            grid-template-columns: 1fr;
+        }
+        
+        .table-header {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        
+        .table-actions {
+            justify-content: center;
+        }
+        
+        .action-buttons {
+            flex-direction: column;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="page-header">
+    <h1 class="page-title">Swiss Business Intelligence</h1>
+    <p class="page-subtitle">Real-time insights into Swiss commercial register activity</p>
+</div>
+
+<!-- Statistics Dashboard -->
+<div class="stats-grid">
+    <!-- New Registrations -->
+    <div class="card-modern stats-card">
+        <div class="card-body-modern">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="stats-label">New Registrations Today</div>
+                    <div class="stats-value text-success">{{ new_registrations_count|default:0 }}</div>
+                    <div class="text-success">
+                        <small><i class="fas fa-arrow-up me-1"></i>+{{ new_registrations_growth|default:0 }}% vs yesterday</small>
+                    </div>
+                </div>
+                <div class="stats-icon success">
+                    <i class="fas fa-plus-circle"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Company Modifications -->
+    <div class="card-modern stats-card">
+        <div class="card-body-modern">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="stats-label">Modifications Today</div>
+                    <div class="stats-value text-warning">{{ modifications_count|default:0 }}</div>
+                    <div class="text-warning">
+                        <small><i class="fas fa-edit me-1"></i>Changes tracked</small>
+                    </div>
+                </div>
+                <div class="stats-icon warning">
+                    <i class="fas fa-edit"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Total Companies -->
+    <div class="card-modern stats-card">
+        <div class="card-body-modern">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="stats-label">Total Companies</div>
+                    <div class="stats-value text-primary">{{ total_companies|default:0 }}</div>
+                    <div class="text-primary">
+                        <small><i class="fas fa-building me-1"></i>In database</small>
+                    </div>
+                </div>
+                <div class="stats-icon primary">
+                    <i class="fas fa-building"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Publications This Week -->
+    <div class="card-modern stats-card">
+        <div class="card-body-modern">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="stats-label">Publications This Week</div>
+                    <div class="stats-value text-primary">{{ weekly_publications|default:0 }}</div>
+                    <div class="text-primary">
+                        <small><i class="fas fa-calendar-week me-1"></i>Last 7 days</small>
+                    </div>
+                </div>
+                <div class="stats-icon primary">
+                    <i class="fas fa-newspaper"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Advanced Filters -->
+<div class="filters-modern">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">
+            <i class="fas fa-filter me-2 text-primary"></i>
+            Advanced Filters
+        </h5>
+        <button class="btn-modern btn-outline" type="button" onclick="resetFilters()">
+            <i class="fas fa-undo"></i>
+            Reset
+        </button>
+    </div>
+    
+    <form method="get" id="filterForm">
+        <div class="filter-row">
+            <div class="filter-group">
+                <label class="filter-label">Publication Date</label>
+                <input type="date" 
+                       class="filter-input" 
+                       name="date" 
+                       value="{{ current_date }}"
+                       placeholder="Select date">
+            </div>
+            
+            <div class="filter-group">
+                <label class="filter-label">Announcement Type</label>
+                <select class="filter-input" name="type">
+                    <option value="all" {% if current_type == 'all' %}selected{% endif %}>All Types</option>
+                    <option value="registration" {% if current_type == 'registration' %}selected{% endif %}>New Registrations</option>
+                    <option value="modification" {% if current_type == 'modification' %}selected{% endif %}>Modifications</option>
+                    <option value="dissolution" {% if current_type == 'dissolution' %}selected{% endif %}>Dissolutions</option>
+                    <option value="other" {% if current_type == 'other' %}selected{% endif %}>Other</option>
+                </select>
+            </div>
+            
+            <div class="filter-group">
+                <label class="filter-label">Search Companies</label>
+                <input type="text" 
+                       class="filter-input" 
+                       name="search" 
+                       value="{{ current_search }}"
+                       placeholder="Company name, UID, or location">
+            </div>
+            
+            <div class="filter-group">
+                <button type="submit" class="btn-modern btn-primary">
+                    <i class="fas fa-search"></i>
+                    Apply Filters
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Data Table -->
+<div class="data-table-container">
+    <!-- Table Header -->
+    <div class="table-header">
+        <div>
+            <h3 class="table-title">
+                <i class="fas fa-building me-2"></i>
+                Companies ({{ page_obj.paginator.count }} total)
+            </h3>
+        </div>
+        <div class="table-actions">
+            <a href="{% url 'companies:export_csv' %}?{{ request.GET.urlencode }}" 
+               class="btn-modern btn-success">
+                <i class="fas fa-file-csv"></i>
+                Export CSV
+            </a>
+            <a href="{% url 'companies:export_excel' %}?{{ request.GET.urlencode }}" 
+               class="btn-modern btn-primary">
+                <i class="fas fa-file-excel"></i>
+                Export Excel
+            </a>
+        </div>
+    </div>
+    
+    <!-- Table Content -->
+    {% if companies %}
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead>
+                <tr>
+                    <th>Company Information</th>
+                    <th>UID</th>
+                    <th>Legal Form</th>
+                    <th>Location</th>
+                    <th>Type</th>
+                    <th>Date</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for company in companies %}
+                {% with latest_pub=company.publications.first %}
+                <tr class="company-row">
+                    <td>
+                        <div class="company-name">{{ company.name|truncatechars:60 }}</div>
+                        {% if company.purpose %}
+                        <div class="company-purpose">{{ company.purpose|truncatechars:80 }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if company.uid %}
+                            <span class="uid-code">{{ company.uid }}</span>
+                        {% else %}
+                            <span class="text-gray-500">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if company.legal_form %}
+                            <span class="badge-modern primary">{{ company.legal_form }}</span>
+                        {% else %}
+                            <span class="text-gray-500">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if company.city %}
+                            <div class="location-info">
+                                <div class="location-primary">{{ company.zip_code }} {{ company.city }}</div>
+                                {% if company.canton %}
+                                <div class="location-secondary">{{ company.canton }}</div>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <span class="text-gray-500">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if latest_pub %}
+                            {% if latest_pub.announcement_type == 'registration' %}
+                                <span class="badge-modern success">
+                                    <i class="fas fa-plus-circle"></i>
+                                    Registration
+                                </span>
+                            {% elif latest_pub.announcement_type == 'modification' %}
+                                <span class="badge-modern warning">
+                                    <i class="fas fa-edit"></i>
+                                    Modification
+                                </span>
+                            {% elif latest_pub.announcement_type == 'dissolution' %}
+                                <span class="badge-modern danger">
+                                    <i class="fas fa-minus-circle"></i>
+                                    Dissolution
+                                </span>
+                            {% else %}
+                                <span class="badge-modern primary">
+                                    <i class="fas fa-info-circle"></i>
+                                    Other
+                                </span>
+                            {% endif %}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if latest_pub %}
+                            <strong>{{ latest_pub.publication_date|date:"d.m.Y" }}</strong>
+                            <br>
+                            <small class="text-gray-600">{{ latest_pub.publication_date|timesince }} ago</small>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="action-buttons">
+                            <a href="{% url 'companies:company_detail_professional' company.id %}" 
+                               class="action-btn view"
+                               data-bs-toggle="tooltip" 
+                               title="View Company Details">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                            <a href="{% url 'companies:generate_pdf' company.id %}" 
+                               class="action-btn pdf"
+                               data-bs-toggle="tooltip" 
+                               title="Generate PDF Report">
+                                <i class="fas fa-file-pdf"></i>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% endwith %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    <!-- Pagination -->
+    {% if is_paginated %}
+    <div class="pagination-modern">
+        <div class="pagination-info">
+            Showing {{ page_obj.start_index }} to {{ page_obj.end_index }} of {{ page_obj.paginator.count }} entries
+        </div>
+        
+        <div class="d-flex gap-2">
+            {% if page_obj.has_previous %}
+                <a href="?page=1&{{ request.GET.urlencode }}" class="page-btn">
+                    <i class="fas fa-angle-double-left"></i>
+                </a>
+                <a href="?page={{ page_obj.previous_page_number }}&{{ request.GET.urlencode }}" class="page-btn">
+                    <i class="fas fa-angle-left"></i>
+                </a>
+            {% endif %}
+            
+            <span class="page-btn active">
+                {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+            </span>
+            
+            {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}&{{ request.GET.urlencode }}" class="page-btn">
+                    <i class="fas fa-angle-right"></i>
+                </a>
+                <a href="?page={{ page_obj.paginator.num_pages }}&{{ request.GET.urlencode }}" class="page-btn">
+                    <i class="fas fa-angle-double-right"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+    
+    {% else %}
+    <!-- Empty State -->
+    <div class="empty-state">
+        <div class="empty-state-icon">
+            <i class="fas fa-search"></i>
+        </div>
+        <h4 class="empty-state-title">No Companies Found</h4>
+        <p class="empty-state-text">
+            No companies match your current filters. Try adjusting your search criteria or check back later for new publications.
+        </p>
+        <button class="btn-modern btn-primary mt-3" onclick="resetFilters()">
+            <i class="fas fa-refresh"></i>
+            Reset Filters
+        </button>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Professional Dashboard JavaScript
+    class DashboardManager {
+        constructor() {
+            this.init();
+        }
+        
+        init() {
+            this.initFilters();
+            this.initTooltips();
+            this.animateStats();
+            this.initTableActions();
+        }
+        
+        initFilters() {
+            // Auto-submit on filter change
+            const dateInput = document.querySelector('input[name="date"]');
+            const typeSelect = document.querySelector('select[name="type"]');
+            
+            if (dateInput) {
+                dateInput.addEventListener('change', () => {
+                    this.submitFilters();
+                });
+            }
+            
+            if (typeSelect) {
+                typeSelect.addEventListener('change', () => {
+                    this.submitFilters();
+                });
+            }
+            
+            // Search input with debounce
+            const searchInput = document.querySelector('input[name="search"]');
+            if (searchInput) {
+                let timeout;
+                searchInput.addEventListener('input', () => {
+                    clearTimeout(timeout);
+                    timeout = setTimeout(() => {
+                        this.submitFilters();
+                    }, 500);
+                });
+            }
+        }
+        
+        submitFilters() {
+            const form = document.getElementById('filterForm');
+            if (form) {
+                window.swissAdmin.showLoading();
+                form.submit();
+            }
+        }
+        
+        resetFilters() {
+            // Clear all filter inputs
+            document.querySelector('input[name="date"]').value = '';
+            document.querySelector('select[name="type"]').value = 'all';
+            document.querySelector('input[name="search"]').value = '';
+            
+            // Submit form
+            this.submitFilters();
+        }
+        
+        initTooltips() {
+            // Initialize all tooltips
+            const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+            tooltipTriggerList.map(function (tooltipTriggerEl) {
+                return new bootstrap.Tooltip(tooltipTriggerEl);
+            });
+        }
+        
+        animateStats() {
+            // Animate statistics cards on load
+            const statsCards = document.querySelectorAll('.stats-card');
+            statsCards.forEach((card, index) => {
+                setTimeout(() => {
+                    card.style.opacity = '0';
+                    card.style.transform = 'translateY(20px)';
+                    
+                    requestAnimationFrame(() => {
+                        card.style.transition = 'all 0.6s cubic-bezier(0.4, 0, 0.2, 1)';
+                        card.style.opacity = '1';
+                        card.style.transform = 'translateY(0)';
+                    });
+                }, index * 150);
+            });
+        }
+        
+        initTableActions() {
+            // Add click handlers for action buttons
+            document.querySelectorAll('.action-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    // Add loading state
+                    const icon = btn.querySelector('i');
+                    const originalClass = icon.className;
+                    
+                    icon.className = 'fas fa-spinner fa-spin';
+                    
+                    // Restore original icon after delay (simulating action)
+                    setTimeout(() => {
+                        icon.className = originalClass;
+                    }, 1000);
+                });
+            });
+        }
+        
+        // Export functions
+        exportData(format) {
+            window.swissAdmin.showLoading();
+            
+            const params = new URLSearchParams(window.location.search);
+            const exportUrl = format === 'csv' ? 
+                '{% url "companies:export_csv" %}' : 
+                '{% url "companies:export_excel" %}';
+            
+            window.location.href = `${exportUrl}?${params.toString()}`;
+            
+            // Hide loading after short delay
+            setTimeout(() => {
+                window.swissAdmin.hideLoading();
+            }, 2000);
+        }
+    }
+    
+    // Global function for reset filters button
+    function resetFilters() {
+        dashboard.resetFilters();
+    }
+    
+    // Initialize dashboard on DOM ready
+    document.addEventListener('DOMContentLoaded', () => {
+        window.dashboard = new DashboardManager();
+    });
+    
+    // Performance monitoring
+    window.addEventListener('load', () => {
+        // Log performance metrics
+        const perfData = performance.getEntriesByType('navigation')[0];
+        console.log(`Page loaded in ${Math.round(perfData.loadEventEnd - perfData.loadEventStart)}ms`);
+    });
+</script>
+{% endblock %}

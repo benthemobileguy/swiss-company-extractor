@@ -16,8 +16,10 @@ logger = logging.getLogger(__name__)
 
 class FOSCScraper:
     def __init__(self):
-        self.base_url = os.getenv('FOSC_BASE_URL', 'https://fosc.ch/#!/search/publications?filterId=c87156ca-b20d-11e8-bde8-0050569de354')
+        # Remove restrictive filter ID to get ALL publications
+        self.base_url = 'https://fosc.ch/#!/search/publications'
         self.headless = True
+        self.api_calls = []  # Store intercepted API calls
         
     async def scrape_daily_publications(self, target_date: date = None) -> List[Dict]:
         if target_date is None:
@@ -28,31 +30,33 @@ class FOSCScraper:
         async with async_playwright() as p:
             browser = await p.chromium.launch(
                 headless=self.headless,
-                args=['--no-sandbox', '--disable-web-security']
+                args=['--no-sandbox', '--disable-web-security', '--disable-features=VizDisplayCompositor']
             )
             page = await browser.new_page()
             
+            # Set up request interception to capture API calls
+            await self._setup_request_interception(page)
+            
             # Set user agent to avoid bot detection
             await page.set_extra_http_headers({
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
             })
             
             try:
                 logger.info(f"Navigating to: {self.base_url}")
-                await page.goto(self.base_url, wait_until='networkidle')
+                await page.goto(self.base_url, wait_until='networkidle', timeout=60000)
                 
-                # Wait for Angular/React app to load
+                # Wait for Angular app to fully load
                 await page.wait_for_timeout(5000)
                 
-                # Take screenshot for debugging
-                if not self.headless:
-                    await page.screenshot(path='fosc_page.png')
+                # Try to set date filter (but don't restrict API calls)
+                await self._set_date_filter(page, target_date)
                 
-                # Try to find and interact with date filters
-                await self._handle_date_filtering(page, target_date)
+                # Wait for data to load after date filter
+                await page.wait_for_timeout(3000)
                 
-                # Extract publications with multiple strategies
-                publications = await self._extract_publications_enhanced(page)
+                # Extract publications using multiple strategies
+                publications = await self._extract_all_publications(page)
                 
                 logger.info(f"Successfully extracted {len(publications)} publications")
                 return publications
@@ -63,114 +67,272 @@ class FOSCScraper:
             finally:
                 await browser.close()
     
-    async def _handle_date_filtering(self, page: Page, target_date: date):
-        """Enhanced date filtering with multiple strategies"""
+    async def _setup_request_interception(self, page: Page):
+        """Intercept network requests to find API endpoints and modify them to get ALL publications"""
+        
+        async def handle_request(route):
+            request = route.request
+            url = request.url
+            
+            # Intercept the publications API call and modify it to get ALL publications
+            if '/api/v1/publications' in url:
+                new_url = url
+                
+                # Remove restrictive rubric filters
+                if 'rubrics=BH,HR' in url:
+                    new_url = new_url.replace('rubrics=BH,HR', 'rubrics=')
+                    logger.info("Removed restrictive rubrics filter")
+                
+                # Increase page size to maximum
+                if 'pageRequest.size=100' in new_url:
+                    new_url = new_url.replace('pageRequest.size=100', 'pageRequest.size=500')
+                    logger.info("Increased page size to 500")
+                
+                # Remove strict date filters to get more data
+                import re
+                if 'publicationDateFrom' in new_url or 'publicationDateTo' in new_url:
+                    new_url = re.sub(r'&?publicationDateFrom=[^&]*', '', new_url)
+                    new_url = re.sub(r'&?publicationDateTo=[^&]*', '', new_url)
+                    logger.info("Removed strict date filters")
+                
+                # Clean up URL
+                new_url = new_url.replace('&&', '&').replace('?&', '?')
+                
+                if new_url != url:
+                    logger.info(f"Modified API call from: {url}")
+                    logger.info(f"To broader search: {new_url}")
+                    await route.continue_(url=new_url)
+                    return
+            
+            # Log other API calls for debugging
+            if any(keyword in url.lower() for keyword in ['api', 'publication', 'search', 'data', 'json']):
+                logger.info(f"Intercepted API call: {url}")
+                self.api_calls.append(url)
+            
+            await route.continue_()
+        
+        async def handle_response(response):
+            url = response.url
+            # Log responses from potential API endpoints
+            if '/api/v1/publications' in url and response.status == 200:
+                try:
+                    content_type = response.headers.get('content-type', '')
+                    if 'json' in content_type:
+                        data = await response.json()
+                        total_elements = data.get('totalElements', 0)
+                        page_size = data.get('size', 0)
+                        current_page = data.get('number', 0)
+                        logger.info(f"Publications API Response: Page {current_page}, Size {page_size}, Total {total_elements}")
+                except Exception as e:
+                    logger.warning(f"Could not parse API response: {e}")
+        
+        # Enable request interception
+        await page.route('**/*', handle_request)
+        page.on('response', handle_response)
+    
+    async def _set_date_filter(self, page: Page, target_date: date):
+        """Set date filter to today's publications"""
         try:
             date_str = target_date.strftime('%d.%m.%Y')
-            logger.info(f"Attempting to set date filter to: {date_str}")
+            logger.info(f"Setting date filter to: {date_str}")
             
-            # Strategy 1: Look for date input fields
-            date_inputs = await page.query_selector_all('input[type="date"], input[placeholder*="date"], input[placeholder*="Date"]')
-            for input_elem in date_inputs:
-                try:
-                    await input_elem.fill(target_date.isoformat())
-                    logger.info("Date filter set using date input")
-                    break
-                except:
-                    continue
+            # Wait for page to be fully loaded
+            await page.wait_for_selector('body', timeout=30000)
             
-            # Strategy 2: Look for date picker buttons/dropdowns
+            # Multiple strategies to find and set date filter
             date_selectors = [
-                'button[aria-label*="date"]',
-                '.datepicker',
-                '.date-picker', 
-                '[class*="date"]',
-                '.calendar'
+                'input[type="date"]',
+                'input[placeholder*="date" i]',
+                'input[placeholder*="datum" i]',
+                'input[name*="date" i]',
+                '.date-picker input',
+                '.datepicker input',
+                '[ng-model*="date" i]',
+                '[data-date]'
             ]
             
             for selector in date_selectors:
                 try:
+                    elements = await page.query_selector_all(selector)
+                    for element in elements:
+                        if await element.is_visible():
+                            # Try different date formats
+                            formats_to_try = [
+                                target_date.strftime('%Y-%m-%d'),  # 2025-12-04
+                                target_date.strftime('%d.%m.%Y'),  # 04.12.2025
+                                target_date.strftime('%d/%m/%Y'),  # 04/12/2025
+                            ]
+                            
+                            for date_format in formats_to_try:
+                                try:
+                                    await element.clear()
+                                    await element.fill(date_format)
+                                    await element.press('Enter')
+                                    await page.wait_for_timeout(2000)
+                                    logger.info(f"Date filter set using format: {date_format}")
+                                    return
+                                except:
+                                    continue
+                except:
+                    continue
+            
+            # Try clicking date picker buttons or dropdowns
+            date_button_selectors = [
+                'button[aria-label*="date" i]',
+                'button[title*="date" i]',
+                '.btn[aria-label*="date" i]',
+                '.date-picker-toggle',
+                '.calendar-button'
+            ]
+            
+            for selector in date_button_selectors:
+                try:
                     element = await page.query_selector(selector)
-                    if element:
+                    if element and await element.is_visible():
                         await element.click()
                         await page.wait_for_timeout(1000)
                         break
                 except:
                     continue
                     
-            # Wait for any dynamic content to load
-            await page.wait_for_timeout(3000)
-            
         except Exception as e:
             logger.warning(f"Could not set date filter: {e}")
     
-    async def _extract_publications_enhanced(self, page: Page) -> List[Dict]:
-        """Enhanced publication extraction with multiple strategies"""
+    async def _extract_all_publications(self, page: Page) -> List[Dict]:
+        """Extract all publications with enhanced pagination handling"""
+        all_publications = []
+        page_count = 0
+        max_pages = 20  # Aggressive pagination to get ALL data
+        consecutive_empty_pages = 0
+        
+        # First, let's try to find the total count from the page
+        await self._log_total_available(page)
+        
+        try:
+            # Wait for initial data to load after date filter
+            await page.wait_for_timeout(5000)
+            
+            while page_count < max_pages and consecutive_empty_pages < 2:
+                page_count += 1
+                logger.info(f"Processing page {page_count}")
+                
+                # Extract publications from current page
+                page_publications = await self._extract_page_publications(page)
+                
+                if not page_publications:
+                    consecutive_empty_pages += 1
+                    logger.info(f"No publications found on page {page_count} (empty pages: {consecutive_empty_pages})")
+                    
+                    # Try to load more content by scrolling
+                    await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+                    await page.wait_for_timeout(3000)
+                    
+                    # Check if there's a "Load More" or pagination
+                    if not await self._try_load_more_content(page):
+                        break
+                else:
+                    consecutive_empty_pages = 0  # Reset counter
+                    all_publications.extend(page_publications)
+                    logger.info(f"Found {len(page_publications)} publications on page {page_count}")
+                
+                # Try to navigate to next page
+                if not await self._go_to_next_page(page):
+                    logger.info("No more pages available")
+                    break
+                
+                await page.wait_for_timeout(2000)  # Be respectful to the server
+            
+            # Remove duplicates
+            unique_publications = self._remove_duplicates(all_publications)
+            logger.info(f"Total unique publications: {len(unique_publications)}")
+            
+            return unique_publications
+            
+        except Exception as e:
+            logger.error(f"Error in publication extraction: {e}")
+            return all_publications
+    
+    async def _extract_page_publications(self, page: Page) -> List[Dict]:
+        """Extract publications from current page"""
         publications = []
         
         try:
-            # Strategy 1: Look for common table/list structures
-            possible_selectors = [
-                'table tbody tr',
-                '.publication-item',
-                '.result-item', 
-                '.publication',
-                '[class*="publication"]',
-                '[class*="result"]',
-                '.list-item',
-                'li',
-                'article'
-            ]
-            
+            # Get page content
             content = await page.content()
             soup = BeautifulSoup(content, 'html.parser')
             
-            logger.info("Analyzing page content for publication patterns...")
+            # Multiple strategies to find publication containers
+            publication_selectors = [
+                '.publication-item',
+                '.result-item',
+                '.list-item',
+                '.publication',
+                '.company-item',
+                '[ng-repeat*="publication"]',
+                '[ng-repeat*="result"]',
+                'tbody tr',
+                '.table-row',
+                'article',
+                '.card',
+                '.entry'
+            ]
             
-            # Try different selectors
-            for selector_css in possible_selectors:
+            found_publications = False
+            
+            for selector in publication_selectors:
                 try:
-                    if '.' in selector_css or '#' in selector_css:
-                        elements = soup.select(selector_css)
-                    else:
-                        elements = soup.find_all(selector_css.split()[0])
+                    elements = soup.select(selector)
                     
-                    if elements and len(elements) > 5:  # Likely found publication list
-                        logger.info(f"Found {len(elements)} elements with selector: {selector_css}")
+                    if elements and len(elements) >= 5:  # Likely publication list
+                        logger.info(f"Found {len(elements)} potential publications with selector: {selector}")
                         
-                        for element in elements[:20]:  # Process first 20 to test
-                            pub_data = self._extract_publication_data_enhanced(element)
+                        for element in elements:
+                            pub_data = self._parse_publication_element(element)
                             if pub_data:
                                 publications.append(pub_data)
                         
                         if publications:
-                            logger.info(f"Successfully extracted {len(publications)} publications")
+                            found_publications = True
                             break
                             
                 except Exception as e:
+                    logger.debug(f"Error with selector {selector}: {e}")
                     continue
             
-            # Strategy 2: If no structured data, look for text patterns
-            if not publications:
-                publications = self._extract_from_text_patterns(content)
+            # Fallback: Look for any text patterns that might be publications
+            if not found_publications:
+                publications = self._extract_text_based_publications(content)
             
             return publications
             
         except Exception as e:
-            logger.error(f"Error in enhanced extraction: {e}")
+            logger.error(f"Error extracting page publications: {e}")
             return []
     
-    def _extract_publication_data(self, element) -> Optional[Dict]:
+    def _parse_publication_element(self, element) -> Optional[Dict]:
+        """Parse individual publication element"""
         try:
             text_content = element.get_text(strip=True)
             
-            if len(text_content) < 50:  # Skip very short entries
+            if len(text_content) < 10:  # More permissive length check
                 return None
             
-            # Extract company data using regex patterns
-            company_data = self._parse_company_info(text_content)
+            # Look for Swiss company indicators (expanded list)
+            swiss_indicators = ['CHE-', 'CHE ', 'AG', 'GmbH', 'SA', 'Sàrl', 'Ltd', 'Inc', 'Einzelfirma', 'Kollektivgesellschaft', 'Switzerland', 'Swiss', 'Schweiz']
+            has_indicator = any(indicator in text_content for indicator in swiss_indicators)
+            
+            # Debug logging for rejected content
+            if not has_indicator:
+                logger.debug(f"Rejected (no Swiss indicators): {text_content[:100]}...")
+                return None
+            
+            logger.debug(f"Processing Swiss publication: {text_content[:100]}...")
+            
+            # Extract company information
+            company_data = self._parse_company_text(text_content)
             
             if not company_data.get('name'):
+                logger.debug(f"Rejected (no company name found): {text_content[:100]}...")
                 return None
                 
             return {
@@ -184,180 +346,48 @@ class FOSCScraper:
                 'purpose': company_data.get('purpose', ''),
                 'announcement_type': self._classify_announcement_type(text_content),
                 'raw_content': text_content,
-                'publication_date': date.today()  # Will be updated with actual date
-            }
-            
-        except Exception as e:
-            print(f"Error parsing publication data: {e}")
-            return None
-    
-    def _parse_company_info(self, text: str) -> Dict:
-        """Extract company information using regex patterns"""
-        
-        company_data = {}
-        
-        # Extract UID (Swiss company identifier)
-        uid_pattern = r'CHE[- ]?(\d{3}[. ]?\d{3}[. ]?\d{3})'
-        uid_match = re.search(uid_pattern, text, re.IGNORECASE)
-        if uid_match:
-            company_data['uid'] = uid_match.group(0).replace(' ', '').replace('.', '')
-        
-        # Extract company name (usually appears early in the text)
-        # This is a simplified pattern - may need refinement based on actual data
-        name_patterns = [
-            r'^([^,]+(?:AG|GmbH|SA|Sàrl|Ltd|Inc))',
-            r'^([A-Z][^,\n]+)',
-        ]
-        
-        for pattern in name_patterns:
-            name_match = re.search(pattern, text.strip(), re.MULTILINE)
-            if name_match:
-                company_data['name'] = name_match.group(1).strip()
-                break
-        
-        # Extract legal form
-        legal_forms = ['AG', 'GmbH', 'SA', 'Sàrl', 'Einzelfirma', 'Kollektivgesellschaft', 'Kommanditgesellschaft']
-        for form in legal_forms:
-            if form in text:
-                company_data['legal_form'] = form
-                break
-        
-        # Extract address components
-        address_pattern = r'(\d{4})\s+([A-Za-z\s-]+)(?:,\s*([A-Z]{2}))?'
-        address_match = re.search(address_pattern, text)
-        if address_match:
-            company_data['zip_code'] = address_match.group(1)
-            company_data['city'] = address_match.group(2).strip()
-            if address_match.group(3):
-                company_data['canton'] = address_match.group(3)
-        
-        # Extract purpose (Zweck/but)
-        purpose_patterns = [
-            r'Zweck:\s*([^.]+)',
-            r'But:\s*([^.]+)',
-            r'Purpose:\s*([^.]+)',
-        ]
-        
-        for pattern in purpose_patterns:
-            purpose_match = re.search(pattern, text, re.IGNORECASE | re.DOTALL)
-            if purpose_match:
-                company_data['purpose'] = purpose_match.group(1).strip()
-                break
-        
-        return company_data
-    
-    def _classify_announcement_type(self, text: str) -> str:
-        """Classify the type of announcement based on text content"""
-        
-        text_lower = text.lower()
-        
-        # Registration keywords
-        registration_keywords = [
-            'gründung', 'constitution', 'création', 'new', 'neugründung',
-            'incorporation', 'registration', 'eintragung'
-        ]
-        
-        # Modification keywords  
-        modification_keywords = [
-            'änderung', 'modification', 'change', 'mutation', 'veränderung',
-            'adressänderung', 'namensänderung', 'zweckänderung'
-        ]
-        
-        # Dissolution keywords
-        dissolution_keywords = [
-            'löschung', 'dissolution', 'liquidation', 'aufhebung', 'closure'
-        ]
-        
-        for keyword in registration_keywords:
-            if keyword in text_lower:
-                return 'registration'
-                
-        for keyword in modification_keywords:
-            if keyword in text_lower:
-                return 'modification'
-                
-        for keyword in dissolution_keywords:
-            if keyword in text_lower:
-                return 'dissolution'
-        
-        return 'other'
-    
-    def _extract_publication_data_enhanced(self, element) -> Optional[Dict]:
-        """Enhanced data extraction with better pattern matching"""
-        try:
-            text_content = element.get_text(strip=True)
-            
-            if len(text_content) < 20:  # Skip very short entries
-                return None
-            
-            # Look for Swiss company indicators
-            swiss_indicators = ['CHE-', 'AG', 'GmbH', 'SA', 'Sàrl', 'Einzelfirma']
-            if not any(indicator in text_content for indicator in swiss_indicators):
-                return None
-            
-            # Extract company data using enhanced regex patterns
-            company_data = self._parse_company_info_enhanced(text_content)
-            
-            if not company_data.get('name'):
-                return None
-                
-            return {
-                'company_name': company_data.get('name', ''),
-                'uid': company_data.get('uid', ''),
-                'legal_form': company_data.get('legal_form', ''),
-                'address': company_data.get('address', ''),
-                'city': company_data.get('city', ''),
-                'canton': company_data.get('canton', ''),
-                'zip_code': company_data.get('zip_code', ''),
-                'purpose': company_data.get('purpose', ''),
-                'announcement_type': self._classify_announcement_type_enhanced(text_content),
-                'raw_content': text_content,
                 'publication_date': date.today()
             }
             
         except Exception as e:
-            logger.warning(f"Error parsing enhanced publication data: {e}")
+            logger.debug(f"Error parsing publication element: {e}")
             return None
     
-    def _parse_company_info_enhanced(self, text: str) -> Dict:
-        """Enhanced company information extraction"""
+    def _parse_company_text(self, text: str) -> Dict:
+        """Extract company information from text"""
         company_data = {}
         
         # Enhanced UID extraction
         uid_patterns = [
             r'CHE[- ]?(\d{3}[. ]?\d{3}[. ]?\d{3})',
             r'UID[:\s]*CHE[- ]?(\d{3}[. ]?\d{3}[. ]?\d{3})',
-            r'(\d{3}[. ]\d{3}[. ]\d{3})'
         ]
         
         for pattern in uid_patterns:
             uid_match = re.search(pattern, text, re.IGNORECASE)
             if uid_match:
                 uid = uid_match.group(0).replace(' ', '').replace('.', '')
-                if not uid.startswith('CHE'):
-                    uid = 'CHE-' + uid
                 company_data['uid'] = uid
                 break
         
-        # Enhanced name extraction
+        # Enhanced company name extraction
         name_patterns = [
             r'^([^,\n]+(?:AG|GmbH|SA|Sàrl|Ltd|Inc|Einzelfirma))',
             r'Firma:\s*([^,\n]+)',
             r'Raison sociale:\s*([^,\n]+)',
-            r'^([A-Z][^,\n]{10,80})',  # Capitalized names
+            r'^([A-Z][^,\n]{5,100})',
         ]
         
         for pattern in name_patterns:
             name_match = re.search(pattern, text.strip(), re.MULTILINE | re.IGNORECASE)
             if name_match:
                 name = name_match.group(1).strip()
-                # Clean up the name
                 name = re.sub(r'\s+', ' ', name)
-                if len(name) > 5 and len(name) < 100:
+                if len(name) > 3 and len(name) < 150:
                     company_data['name'] = name
                     break
         
-        # Enhanced legal form extraction
+        # Legal form extraction
         legal_forms = {
             'AG': r'\bAG\b',
             'GmbH': r'\bGmbH\b', 
@@ -373,11 +403,10 @@ class FOSCScraper:
                 company_data['legal_form'] = form
                 break
         
-        # Enhanced address extraction
+        # Address extraction
         address_patterns = [
-            r'(\d{4})\s+([A-Za-zÀ-ÿ\s\-\']{2,30})(?:\s*,\s*([A-Z]{2}))?',
-            r'Adresse:\s*([^,\n]+),?\s*(\d{4})\s+([A-Za-zÀ-ÿ\s\-\']{2,30})',
-            r'(\d{4})\s+([A-Za-zÀ-ÿ\s\-\']{2,30})'
+            r'(\d{4})\s+([A-Za-zÀ-ÿ\s\-\']{2,40})(?:\s*,\s*([A-Z]{2}))?',
+            r'Adresse:\s*([^,\n]+),?\s*(\d{4})\s+([A-Za-zÀ-ÿ\s\-\']{2,40})',
         ]
         
         for pattern in address_patterns:
@@ -391,80 +420,175 @@ class FOSCScraper:
                         company_data['canton'] = groups[2]
                 break
         
-        # Enhanced purpose extraction
+        # Purpose extraction
         purpose_patterns = [
-            r'Zweck:\s*([^.]{10,200})',
-            r'But:\s*([^.]{10,200})',
-            r'Purpose:\s*([^.]{10,200})',
-            r'Gegenstand:\s*([^.]{10,200})'
+            r'Zweck:\s*([^.]{10,300})',
+            r'But:\s*([^.]{10,300})',
+            r'Purpose:\s*([^.]{10,300})',
+            r'Gegenstand:\s*([^.]{10,300})'
         ]
         
         for pattern in purpose_patterns:
             purpose_match = re.search(pattern, text, re.IGNORECASE | re.DOTALL)
             if purpose_match:
                 purpose = purpose_match.group(1).strip()
-                company_data['purpose'] = purpose[:300]  # Limit length
+                company_data['purpose'] = purpose[:300]
                 break
         
         return company_data
     
-    def _classify_announcement_type_enhanced(self, text: str) -> str:
-        """Enhanced classification with more patterns"""
+    def _classify_announcement_type(self, text: str) -> str:
+        """Classify the announcement type"""
         text_lower = text.lower()
         
-        # Registration keywords (weighted)
+        # Registration patterns
         registration_patterns = [
-            (r'neueintragung|neue eintragung', 10),
-            (r'gründung|constitution|création', 8),
-            (r'eintragung.*handelsregister', 7),
-            (r'incorporation|registration', 6),
-            (r'new.*company', 5)
+            r'neueintragung|neue eintragung',
+            r'gründung|constitution|création',
+            r'eintragung.*handelsregister',
+            r'incorporation|registration',
         ]
         
-        # Modification keywords (weighted)
+        # Modification patterns
         modification_patterns = [
-            (r'änderung|modification|mutation', 8),
-            (r'adressänderung|adresse.*änderung', 7),
-            (r'namensänderung|name.*änderung', 7),
-            (r'zweckänderung|zweck.*änderung', 6),
-            (r'change.*address|address.*change', 5)
+            r'änderung|modification|mutation',
+            r'adressänderung|adresse.*änderung',
+            r'namensänderung|name.*änderung',
+            r'zweckänderung|zweck.*änderung',
         ]
         
-        # Dissolution keywords
+        # Dissolution patterns
         dissolution_patterns = [
-            (r'löschung|dissolution|liquidation', 10),
-            (r'aufhebung|aufgelöst', 8),
-            (r'closure|closed', 6)
+            r'löschung|dissolution|liquidation',
+            r'aufhebung|aufgelöst',
+            r'closure|closed'
         ]
         
-        max_score = 0
-        result_type = 'other'
-        
-        # Check registration patterns
-        for pattern, weight in registration_patterns:
+        for pattern in registration_patterns:
             if re.search(pattern, text_lower):
-                if weight > max_score:
-                    max_score = weight
-                    result_type = 'registration'
+                return 'registration'
         
-        # Check modification patterns
-        for pattern, weight in modification_patterns:
+        for pattern in modification_patterns:
             if re.search(pattern, text_lower):
-                if weight > max_score:
-                    max_score = weight
-                    result_type = 'modification'
+                return 'modification'
         
-        # Check dissolution patterns
-        for pattern, weight in dissolution_patterns:
+        for pattern in dissolution_patterns:
             if re.search(pattern, text_lower):
-                if weight > max_score:
-                    max_score = weight
-                    result_type = 'dissolution'
+                return 'dissolution'
         
-        return result_type
+        return 'other'
     
-    def _extract_from_text_patterns(self, content: str) -> List[Dict]:
-        """Fallback extraction from raw text patterns"""
+    async def _go_to_next_page(self, page: Page) -> bool:
+        """Navigate to next page if available"""
+        try:
+            # Common pagination selectors
+            next_selectors = [
+                'a[aria-label*="next" i]',
+                'button[aria-label*="next" i]',
+                '.next-page',
+                '.pagination-next',
+                'a:contains("Next")',
+                'a:contains("Suivant")',
+                'a:contains("Weiter")',
+                '.fa-chevron-right',
+                '.fa-arrow-right'
+            ]
+            
+            for selector in next_selectors:
+                try:
+                    element = await page.query_selector(selector)
+                    if element and await element.is_visible() and await element.is_enabled():
+                        await element.click()
+                        return True
+                except:
+                    continue
+            
+            # Try to find "Load More" button
+            load_more_selectors = [
+                'button:contains("Load more")',
+                'button:contains("Mehr laden")',
+                'button:contains("Charger plus")',
+                '.load-more',
+                '.btn-load-more'
+            ]
+            
+            for selector in load_more_selectors:
+                try:
+                    element = await page.query_selector(selector)
+                    if element and await element.is_visible() and await element.is_enabled():
+                        await element.click()
+                        return True
+                except:
+                    continue
+            
+            # Try infinite scroll
+            await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+            await page.wait_for_timeout(2000)
+            
+            return False
+            
+        except Exception as e:
+            logger.warning(f"Error navigating to next page: {e}")
+            return False
+    
+    async def _try_load_more_content(self, page: Page) -> bool:
+        """Try different methods to load more content"""
+        try:
+            # Method 1: Look for "Load More" or "Show More" buttons
+            load_more_selectors = [
+                'button:has-text("Load more")',
+                'button:has-text("Show more")', 
+                'button:has-text("Mehr laden")',
+                'button:has-text("Afficher plus")',
+                '.load-more-btn',
+                '.show-more-btn',
+                '[ng-click*="loadMore"]',
+                '[ng-click*="showMore"]'
+            ]
+            
+            for selector in load_more_selectors:
+                try:
+                    element = await page.query_selector(selector)
+                    if element and await element.is_visible() and await element.is_enabled():
+                        await element.click()
+                        await page.wait_for_timeout(3000)
+                        logger.info("Clicked load more button")
+                        return True
+                except:
+                    continue
+            
+            # Method 2: Try infinite scroll
+            previous_height = await page.evaluate('document.body.scrollHeight')
+            await page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+            await page.wait_for_timeout(3000)
+            new_height = await page.evaluate('document.body.scrollHeight')
+            
+            if new_height > previous_height:
+                logger.info("New content loaded via scroll")
+                return True
+            
+            # Method 3: Try clicking next page numbers
+            page_numbers = await page.query_selector_all('.pagination a, .page-number')
+            for page_num in page_numbers:
+                try:
+                    text = await page_num.inner_text()
+                    if text.isdigit() and int(text) > 1:
+                        if await page_num.is_visible() and await page_num.is_enabled():
+                            await page_num.click()
+                            await page.wait_for_timeout(3000)
+                            logger.info(f"Clicked page number: {text}")
+                            return True
+                except:
+                    continue
+            
+            return False
+            
+        except Exception as e:
+            logger.warning(f"Error trying to load more content: {e}")
+            return False
+    
+    def _extract_text_based_publications(self, content: str) -> List[Dict]:
+        """Fallback: extract from text patterns"""
         publications = []
         
         try:
@@ -472,8 +596,10 @@ class FOSCScraper:
             blocks = re.split(r'\n\s*\n|\r\n\s*\r\n', content)
             
             for block in blocks:
-                if len(block.strip()) > 50:  # Minimum length check
-                    pub_data = self._extract_publication_data_enhanced(type('Element', (), {'get_text': lambda self, strip=False: block})())
+                if len(block.strip()) > 50:
+                    pub_data = self._parse_publication_element(
+                        type('Element', (), {'get_text': lambda self, strip=False: block})()
+                    )
                     if pub_data:
                         publications.append(pub_data)
             
@@ -483,8 +609,69 @@ class FOSCScraper:
             logger.warning(f"Error in text pattern extraction: {e}")
         
         return publications
+    
+    def _remove_duplicates(self, publications: List[Dict]) -> List[Dict]:
+        """Remove duplicate publications based on UID and company name"""
+        seen = set()
+        unique_pubs = []
+        
+        for pub in publications:
+            # Create identifier based on UID or company name
+            identifier = pub.get('uid') or pub.get('company_name', '').lower().strip()
+            
+            if identifier and identifier not in seen:
+                seen.add(identifier)
+                unique_pubs.append(pub)
+        
+        return unique_pubs
+    
+    async def _log_total_available(self, page: Page):
+        """Check what the website says about total available publications"""
+        try:
+            # Wait for page to load
+            await page.wait_for_timeout(2000)
+            
+            # Look for total count indicators on the page
+            total_indicators = [
+                'text=publications found',
+                'text=Ergebnisse gefunden', 
+                'text=résultats trouvés',
+                '.total-count',
+                '.result-count',
+                '[data-testid*=\"count\"]',
+                '.publication-total'
+            ]
+            
+            for indicator in total_indicators:
+                try:
+                    element = await page.query_selector(indicator)
+                    if element:
+                        text = await element.inner_text()
+                        logger.info(f"Found total indicator: {text}")
+                        return
+                except:
+                    continue
+                    
+            # Check page content for numeric patterns
+            content = await page.content()
+            import re
+            
+            # Look for patterns like "1,234 publications" or "Total: 1234"
+            patterns = [
+                r'(\d{1,3}(?:,\d{3})*)\s*(?:publications|résultats|Ergebnisse)',
+                r'Total\s*:\s*(\d{1,3}(?:,\d{3})*)',
+                r'(\d{1,3}(?:,\d{3})*)\s*(?:found|trouvés|gefunden)'
+            ]
+            
+            for pattern in patterns:
+                matches = re.findall(pattern, content, re.IGNORECASE)
+                if matches:
+                    logger.info(f"Found potential total count: {matches}")
+                    
+        except Exception as e:
+            logger.debug(f"Could not find total count: {e}")
 
-# Enhanced test function
+# Test function
 async def test_scraper():
     scraper = FOSCScraper()
     scraper.headless = False  # Show browser for debugging

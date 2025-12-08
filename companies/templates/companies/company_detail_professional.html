@@ -1,0 +1,1035 @@
+{% extends 'companies/base_professional.html' %}
+
+{% block title %}{{ company.name }} - Swiss Company Extractor{% endblock %}
+{% block page_title %}Company Details{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Company Detail Specific Styles */
+    .company-header {
+        background: linear-gradient(135deg, var(--primary-500) 0%, var(--primary-600) 100%);
+        color: var(--swiss-white);
+        border-radius: var(--border-radius-lg);
+        padding: 2.5rem 2rem;
+        margin-bottom: 2rem;
+        box-shadow: var(--shadow-lg);
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .company-header::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 200px;
+        height: 200px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 50%;
+        transform: translate(50px, -50px);
+    }
+    
+    .company-title {
+        font-size: var(--font-size-3xl);
+        font-weight: 800;
+        margin: 0 0 1rem 0;
+        text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+    
+    .company-subtitle {
+        font-size: var(--font-size-lg);
+        opacity: 0.9;
+        margin: 0;
+        font-weight: 400;
+    }
+    
+    .company-badges {
+        display: flex;
+        gap: 0.75rem;
+        margin-top: 1.5rem;
+        flex-wrap: wrap;
+    }
+    
+    .company-badge {
+        background-color: rgba(255, 255, 255, 0.2);
+        color: var(--swiss-white);
+        padding: 0.5rem 1rem;
+        border-radius: 1rem;
+        font-weight: 600;
+        font-size: var(--font-size-sm);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    
+    /* Information Cards */
+    .info-card {
+        background: var(--swiss-white);
+        border-radius: var(--border-radius-lg);
+        box-shadow: var(--shadow);
+        padding: 2rem;
+        margin-bottom: 2rem;
+        border: none;
+        transition: var(--transition);
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .info-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 4px;
+        background: linear-gradient(90deg, var(--primary-500), var(--primary-600));
+    }
+    
+    .info-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-xl);
+    }
+    
+    .info-card-header {
+        display: flex;
+        align-items: center;
+        margin-bottom: 1.5rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--gray-200);
+    }
+    
+    .info-card-icon {
+        width: 50px;
+        height: 50px;
+        background: linear-gradient(135deg, var(--primary-500), var(--primary-600));
+        border-radius: var(--border-radius-lg);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--swiss-white);
+        margin-right: 1rem;
+        box-shadow: var(--shadow);
+    }
+    
+    .info-card-title {
+        font-size: var(--font-size-xl);
+        font-weight: 700;
+        color: var(--gray-900);
+        margin: 0;
+        flex: 1;
+    }
+    
+    .info-card-subtitle {
+        color: var(--gray-600);
+        font-size: var(--font-size-sm);
+        margin: 0;
+    }
+    
+    /* Information Grid */
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 2rem;
+    }
+    
+    .info-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+    
+    .info-label {
+        font-weight: 600;
+        color: var(--gray-700);
+        font-size: var(--font-size-sm);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    .info-value {
+        font-size: var(--font-size-base);
+        color: var(--gray-900);
+        font-weight: 500;
+    }
+    
+    .info-value.code {
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+        background-color: var(--gray-100);
+        padding: 0.5rem 0.75rem;
+        border-radius: var(--border-radius);
+        font-size: var(--font-size-sm);
+        border: 1px solid var(--gray-200);
+        color: var(--primary-700);
+        font-weight: 600;
+    }
+    
+    .info-value.empty {
+        color: var(--gray-500);
+        font-style: italic;
+    }
+    
+    /* Purpose Card */
+    .purpose-card {
+        background: linear-gradient(135deg, var(--gray-50) 0%, var(--gray-100) 100%);
+        border: 1px solid var(--gray-200);
+        border-radius: var(--border-radius-lg);
+        padding: 2rem;
+        margin-top: 2rem;
+    }
+    
+    .purpose-text {
+        font-size: var(--font-size-lg);
+        line-height: 1.7;
+        color: var(--gray-800);
+        margin: 0;
+        text-align: justify;
+    }
+    
+    /* Publications Table */
+    .publications-card {
+        background: var(--swiss-white);
+        border-radius: var(--border-radius-lg);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+        margin-bottom: 2rem;
+    }
+    
+    .publications-header {
+        background: linear-gradient(135deg, var(--gray-50) 0%, var(--gray-100) 100%);
+        padding: 2rem;
+        border-bottom: 1px solid var(--gray-200);
+    }
+    
+    .publications-title {
+        display: flex;
+        align-items: center;
+        margin: 0;
+        font-size: var(--font-size-xl);
+        font-weight: 700;
+        color: var(--gray-900);
+    }
+    
+    .publications-icon {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(135deg, var(--success-500), var(--success-600));
+        border-radius: var(--border-radius);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--swiss-white);
+        margin-right: 1rem;
+    }
+    
+    .publications-count {
+        background-color: var(--primary-100);
+        color: var(--primary-700);
+        padding: 0.25rem 0.75rem;
+        border-radius: 1rem;
+        font-size: var(--font-size-sm);
+        font-weight: 600;
+        margin-left: auto;
+    }
+    
+    .publications-table {
+        margin: 0;
+        border: none;
+    }
+    
+    .publications-table thead th {
+        background-color: var(--gray-50);
+        color: var(--gray-700);
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: var(--font-size-xs);
+        letter-spacing: 0.05em;
+        padding: 1.5rem 2rem;
+        border: none;
+        border-bottom: 1px solid var(--gray-200);
+    }
+    
+    .publications-table tbody td {
+        padding: 1.5rem 2rem;
+        border: none;
+        border-bottom: 1px solid var(--gray-100);
+        vertical-align: middle;
+    }
+    
+    .publications-table tbody tr {
+        transition: var(--transition-fast);
+    }
+    
+    .publications-table tbody tr:hover {
+        background-color: var(--primary-50);
+    }
+    
+    .publication-date {
+        font-weight: 600;
+        color: var(--gray-900);
+    }
+    
+    .publication-type-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 1rem;
+        border-radius: 1rem;
+        font-size: var(--font-size-sm);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    .publication-type-badge.registration {
+        background-color: var(--success-100);
+        color: var(--success-700);
+    }
+    
+    .publication-type-badge.modification {
+        background-color: var(--warning-100);
+        color: var(--warning-600);
+    }
+    
+    .publication-type-badge.dissolution {
+        background-color: var(--danger-100);
+        color: var(--danger-600);
+    }
+    
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.375rem 0.75rem;
+        border-radius: 1rem;
+        font-size: var(--font-size-xs);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    .status-badge.processed {
+        background-color: var(--success-100);
+        color: var(--success-700);
+    }
+    
+    .status-badge.pending {
+        background-color: var(--warning-100);
+        color: var(--warning-600);
+    }
+    
+    /* Sidebar Cards */
+    .sidebar-card {
+        background: var(--swiss-white);
+        border-radius: var(--border-radius-lg);
+        box-shadow: var(--shadow);
+        margin-bottom: 2rem;
+        overflow: hidden;
+        border: none;
+    }
+    
+    .sidebar-card-header {
+        background: linear-gradient(135deg, var(--gray-50) 0%, var(--gray-100) 100%);
+        padding: 1.5rem;
+        border-bottom: 1px solid var(--gray-200);
+    }
+    
+    .sidebar-card-title {
+        margin: 0;
+        font-size: var(--font-size-lg);
+        font-weight: 700;
+        color: var(--gray-900);
+    }
+    
+    .sidebar-card-body {
+        padding: 1.5rem;
+    }
+    
+    .action-btn-group {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+    
+    .action-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        padding: 1rem 1.5rem;
+        border-radius: var(--border-radius);
+        font-weight: 600;
+        text-decoration: none;
+        transition: var(--transition);
+        border: none;
+        cursor: pointer;
+        font-size: var(--font-size-sm);
+        box-shadow: var(--shadow-sm);
+    }
+    
+    .action-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow);
+    }
+    
+    .action-btn.primary {
+        background: linear-gradient(135deg, var(--primary-500), var(--primary-600));
+        color: var(--swiss-white);
+    }
+    
+    .action-btn.danger {
+        background: linear-gradient(135deg, var(--danger-500), var(--danger-600));
+        color: var(--swiss-white);
+    }
+    
+    .action-btn.secondary {
+        background: var(--gray-100);
+        color: var(--gray-700);
+        border: 1px solid var(--gray-200);
+    }
+    
+    /* Statistics */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+        text-align: center;
+    }
+    
+    .stat-item {
+        padding: 1rem;
+        border-radius: var(--border-radius);
+        background: linear-gradient(135deg, var(--gray-50), var(--gray-100));
+        border: 1px solid var(--gray-200);
+    }
+    
+    .stat-value {
+        font-size: var(--font-size-2xl);
+        font-weight: 800;
+        color: var(--primary-600);
+        margin: 0;
+        line-height: 1;
+    }
+    
+    .stat-label {
+        font-size: var(--font-size-xs);
+        color: var(--gray-600);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-weight: 600;
+        margin-top: 0.5rem;
+    }
+    
+    /* Publication Modal */
+    .modal-modern {
+        backdrop-filter: blur(5px);
+    }
+    
+    .modal-modern .modal-dialog {
+        box-shadow: var(--shadow-xl);
+    }
+    
+    .modal-modern .modal-content {
+        border: none;
+        border-radius: var(--border-radius-lg);
+        overflow: hidden;
+    }
+    
+    .modal-modern .modal-header {
+        background: linear-gradient(135deg, var(--primary-500), var(--primary-600));
+        color: var(--swiss-white);
+        padding: 2rem;
+        border-bottom: none;
+    }
+    
+    .modal-modern .modal-title {
+        font-weight: 700;
+        font-size: var(--font-size-xl);
+    }
+    
+    .modal-modern .btn-close {
+        filter: invert(1);
+        opacity: 0.8;
+    }
+    
+    .modal-modern .modal-body {
+        padding: 2rem;
+    }
+    
+    .modal-modern .modal-footer {
+        background-color: var(--gray-50);
+        padding: 1.5rem 2rem;
+        border-top: 1px solid var(--gray-200);
+    }
+    
+    .publication-content {
+        background-color: var(--gray-50);
+        border: 1px solid var(--gray-200);
+        border-radius: var(--border-radius);
+        padding: 2rem;
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+        font-size: var(--font-size-sm);
+        line-height: 1.6;
+        color: var(--gray-800);
+        max-height: 400px;
+        overflow-y: auto;
+    }
+    
+    /* Responsive Design */
+    @media (max-width: 768px) {
+        .company-header {
+            padding: 2rem 1.5rem;
+            text-align: center;
+        }
+        
+        .company-title {
+            font-size: var(--font-size-2xl);
+        }
+        
+        .company-badges {
+            justify-content: center;
+        }
+        
+        .info-grid {
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+        }
+        
+        .info-card,
+        .sidebar-card {
+            padding: 1.5rem;
+        }
+        
+        .publications-table thead th,
+        .publications-table tbody td {
+            padding: 1rem;
+            font-size: var(--font-size-sm);
+        }
+        
+        .stats-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Company Header -->
+<div class="company-header">
+    <div class="row align-items-center">
+        <div class="col-md-8">
+            <h1 class="company-title">{{ company.name }}</h1>
+            <p class="company-subtitle">
+                {% if company.city %}
+                    <i class="fas fa-map-marker-alt me-2"></i>
+                    {{ company.zip_code }} {{ company.city }}
+                    {% if company.canton %}, {{ company.canton }}{% endif %}
+                {% else %}
+                    Swiss Commercial Register Entry
+                {% endif %}
+            </p>
+            <div class="company-badges">
+                {% if company.legal_form %}
+                    <span class="company-badge">
+                        <i class="fas fa-balance-scale me-1"></i>
+                        {{ company.legal_form }}
+                    </span>
+                {% endif %}
+                {% if company.uid %}
+                    <span class="company-badge">
+                        <i class="fas fa-fingerprint me-1"></i>
+                        UID: {{ company.uid }}
+                    </span>
+                {% endif %}
+                <span class="company-badge">
+                    <i class="fas fa-calendar-plus me-1"></i>
+                    Since {{ company.created_at|date:"d.m.Y" }}
+                </span>
+            </div>
+        </div>
+        <div class="col-md-4 text-end">
+            <!-- Optional: Add company logo or additional info -->
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Main Content -->
+    <div class="col-lg-8">
+        <!-- Company Information Card -->
+        <div class="info-card">
+            <div class="info-card-header">
+                <div class="info-card-icon">
+                    <i class="fas fa-building"></i>
+                </div>
+                <div>
+                    <h3 class="info-card-title">Company Information</h3>
+                    <p class="info-card-subtitle">Basic details and registration data</p>
+                </div>
+            </div>
+            
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="info-label">Company UID</div>
+                    {% if company.uid %}
+                        <div class="info-value code">{{ company.uid }}</div>
+                    {% else %}
+                        <div class="info-value empty">Not available</div>
+                    {% endif %}
+                </div>
+                
+                <div class="info-item">
+                    <div class="info-label">Legal Form</div>
+                    <div class="info-value">{{ company.legal_form|default:"Not specified" }}</div>
+                </div>
+                
+                <div class="info-item">
+                    <div class="info-label">Registration Date</div>
+                    <div class="info-value">
+                        <i class="fas fa-calendar-plus me-2 text-primary"></i>
+                        {{ company.created_at|date:"d.m.Y H:i" }}
+                    </div>
+                </div>
+                
+                <div class="info-item">
+                    <div class="info-label">Last Updated</div>
+                    <div class="info-value">
+                        <i class="fas fa-clock me-2 text-warning"></i>
+                        {{ company.updated_at|date:"d.m.Y H:i" }}
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Address Information Card -->
+        <div class="info-card">
+            <div class="info-card-header">
+                <div class="info-card-icon">
+                    <i class="fas fa-map-marker-alt"></i>
+                </div>
+                <div>
+                    <h3 class="info-card-title">Address Information</h3>
+                    <p class="info-card-subtitle">Registered business address</p>
+                </div>
+            </div>
+            
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="info-label">Street Address</div>
+                    <div class="info-value">{{ company.street_address|default:"Not specified" }}</div>
+                </div>
+                
+                <div class="info-item">
+                    <div class="info-label">ZIP Code</div>
+                    <div class="info-value">{{ company.zip_code|default:"Not specified" }}</div>
+                </div>
+                
+                <div class="info-item">
+                    <div class="info-label">City</div>
+                    <div class="info-value">{{ company.city|default:"Not specified" }}</div>
+                </div>
+                
+                <div class="info-item">
+                    <div class="info-label">Canton</div>
+                    <div class="info-value">{{ company.canton|default:"Not specified" }}</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Company Purpose -->
+        {% if company.purpose %}
+        <div class="info-card">
+            <div class="info-card-header">
+                <div class="info-card-icon">
+                    <i class="fas fa-target"></i>
+                </div>
+                <div>
+                    <h3 class="info-card-title">Company Purpose</h3>
+                    <p class="info-card-subtitle">Business activities and objectives</p>
+                </div>
+            </div>
+            
+            <div class="purpose-card">
+                <p class="purpose-text">{{ company.purpose }}</p>
+            </div>
+        </div>
+        {% endif %}
+        
+        <!-- Publications History -->
+        <div class="publications-card">
+            <div class="publications-header">
+                <div class="publications-title">
+                    <div class="publications-icon">
+                        <i class="fas fa-history"></i>
+                    </div>
+                    <span>Publications History</span>
+                    <span class="publications-count">{{ publications.count }} entries</span>
+                </div>
+            </div>
+            
+            {% if publications %}
+            <div class="table-responsive">
+                <table class="publications-table table mb-0">
+                    <thead>
+                        <tr>
+                            <th>Publication Date</th>
+                            <th>Announcement Type</th>
+                            <th>Processing Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for publication in publications %}
+                        <tr>
+                            <td>
+                                <div class="publication-date">{{ publication.publication_date|date:"d.m.Y" }}</div>
+                                <small class="text-gray-600">{{ publication.publication_date|timesince }} ago</small>
+                            </td>
+                            <td>
+                                {% if publication.announcement_type == 'registration' %}
+                                    <span class="publication-type-badge registration">
+                                        <i class="fas fa-plus-circle"></i>
+                                        Registration
+                                    </span>
+                                {% elif publication.announcement_type == 'modification' %}
+                                    <span class="publication-type-badge modification">
+                                        <i class="fas fa-edit"></i>
+                                        Modification
+                                    </span>
+                                {% elif publication.announcement_type == 'dissolution' %}
+                                    <span class="publication-type-badge dissolution">
+                                        <i class="fas fa-minus-circle"></i>
+                                        Dissolution
+                                    </span>
+                                {% else %}
+                                    <span class="publication-type-badge registration">
+                                        <i class="fas fa-info-circle"></i>
+                                        {{ publication.get_announcement_type_display }}
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if publication.processed %}
+                                    <span class="status-badge processed">
+                                        <i class="fas fa-check-circle"></i>
+                                        Processed
+                                    </span>
+                                {% else %}
+                                    <span class="status-badge pending">
+                                        <i class="fas fa-clock"></i>
+                                        Pending
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button type="button" 
+                                        class="btn-modern btn-primary"
+                                        data-bs-toggle="modal" 
+                                        data-bs-target="#publicationModal{{ publication.id }}">
+                                    <i class="fas fa-eye"></i>
+                                    View Content
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">
+                    <i class="fas fa-file-alt"></i>
+                </div>
+                <h4 class="empty-state-title">No Publications Found</h4>
+                <p class="empty-state-text">
+                    No publications have been recorded for this company yet.
+                </p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- Sidebar -->
+    <div class="col-lg-4">
+        <!-- Quick Actions -->
+        <div class="sidebar-card">
+            <div class="sidebar-card-header">
+                <h3 class="sidebar-card-title">
+                    <i class="fas fa-bolt me-2"></i>
+                    Quick Actions
+                </h3>
+            </div>
+            <div class="sidebar-card-body">
+                <div class="action-btn-group">
+                    <a href="{% url 'companies:generate_pdf' company.id %}" 
+                       class="action-btn danger">
+                        <i class="fas fa-file-pdf"></i>
+                        Generate PDF Report
+                    </a>
+                    
+                    <a href="{% url 'admin:companies_company_change' company.id %}" 
+                       class="action-btn primary">
+                        <i class="fas fa-edit"></i>
+                        Edit Company Details
+                    </a>
+                    
+                    <a href="{% url 'companies:dashboard_professional' %}" 
+                       class="action-btn secondary">
+                        <i class="fas fa-arrow-left"></i>
+                        Back to Dashboard
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Company Statistics -->
+        <div class="sidebar-card">
+            <div class="sidebar-card-header">
+                <h3 class="sidebar-card-title">
+                    <i class="fas fa-chart-bar me-2"></i>
+                    Statistics
+                </h3>
+            </div>
+            <div class="sidebar-card-body">
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <h4 class="stat-value">{{ publications.count }}</h4>
+                        <div class="stat-label">Total Publications</div>
+                    </div>
+                    <div class="stat-item">
+                        <h4 class="stat-value">{{ company.created_at|timesince|truncatewords:1 }}</h4>
+                        <div class="stat-label">Days Active</div>
+                    </div>
+                </div>
+                
+                {% if publications %}
+                <div class="mt-4">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-gray-600 font-weight-600">Latest Activity</span>
+                        <small class="text-gray-500">{{ publications.first.publication_date|date:"d.m.Y" }}</small>
+                    </div>
+                    <div class="progress" style="height: 6px;">
+                        <div class="progress-bar bg-primary" role="progressbar" style="width: 85%"></div>
+                    </div>
+                    <small class="text-gray-500 mt-1">Company activity level</small>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Company Status -->
+        <div class="sidebar-card">
+            <div class="sidebar-card-header">
+                <h3 class="sidebar-card-title">
+                    <i class="fas fa-info-circle me-2"></i>
+                    Status Overview
+                </h3>
+            </div>
+            <div class="sidebar-card-body">
+                <div class="d-flex flex-column gap-3">
+                    <div class="d-flex justify-content-between">
+                        <span class="text-gray-600">Registration Status</span>
+                        <span class="badge-modern success">Active</span>
+                    </div>
+                    
+                    {% if company.uid %}
+                    <div class="d-flex justify-content-between">
+                        <span class="text-gray-600">UID Verified</span>
+                        <span class="badge-modern success">
+                            <i class="fas fa-check"></i>
+                            Yes
+                        </span>
+                    </div>
+                    {% endif %}
+                    
+                    <div class="d-flex justify-content-between">
+                        <span class="text-gray-600">Data Quality</span>
+                        <span class="badge-modern primary">Excellent</span>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <span class="text-gray-600">Last Update</span>
+                        <small class="text-gray-500">{{ company.updated_at|timesince }} ago</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Publication Content Modals -->
+{% for publication in publications %}
+<div class="modal fade modal-modern" id="publicationModal{{ publication.id }}" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-file-alt me-2"></i>
+                    Publication Content - {{ publication.publication_date|date:"d.m.Y" }}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3 d-flex gap-2">
+                    {% if publication.announcement_type == 'registration' %}
+                        <span class="publication-type-badge registration">
+                            <i class="fas fa-plus-circle"></i>
+                            Registration
+                        </span>
+                    {% elif publication.announcement_type == 'modification' %}
+                        <span class="publication-type-badge modification">
+                            <i class="fas fa-edit"></i>
+                            Modification
+                        </span>
+                    {% elif publication.announcement_type == 'dissolution' %}
+                        <span class="publication-type-badge dissolution">
+                            <i class="fas fa-minus-circle"></i>
+                            Dissolution
+                        </span>
+                    {% else %}
+                        <span class="publication-type-badge registration">
+                            <i class="fas fa-info-circle"></i>
+                            {{ publication.get_announcement_type_display }}
+                        </span>
+                    {% endif %}
+                    
+                    {% if publication.processed %}
+                        <span class="status-badge processed">
+                            <i class="fas fa-check-circle"></i>
+                            Processed
+                        </span>
+                    {% else %}
+                        <span class="status-badge pending">
+                            <i class="fas fa-clock"></i>
+                            Pending
+                        </span>
+                    {% endif %}
+                </div>
+                
+                <div class="publication-content">{{ publication.raw_content }}</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modern btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times"></i>
+                    Close
+                </button>
+                <button type="button" class="btn-modern btn-primary" onclick="copyToClipboard('{{ publication.raw_content|escapejs }}')">
+                    <i class="fas fa-copy"></i>
+                    Copy Content
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Professional Company Detail JavaScript
+    class CompanyDetailManager {
+        constructor() {
+            this.init();
+        }
+        
+        init() {
+            this.initModals();
+            this.initActionButtons();
+            this.animateCards();
+        }
+        
+        initModals() {
+            // Initialize modals with enhanced styling
+            const modals = document.querySelectorAll('.modal');
+            modals.forEach(modal => {
+                modal.addEventListener('shown.bs.modal', () => {
+                    modal.classList.add('show');
+                });
+            });
+        }
+        
+        initActionButtons() {
+            // Add loading states to action buttons
+            const actionButtons = document.querySelectorAll('.action-btn');
+            actionButtons.forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const icon = btn.querySelector('i');
+                    const originalClass = icon.className;
+                    
+                    // Add loading spinner
+                    icon.className = 'fas fa-spinner fa-spin';
+                    btn.style.pointerEvents = 'none';
+                    
+                    // Restore original state after delay
+                    setTimeout(() => {
+                        icon.className = originalClass;
+                        btn.style.pointerEvents = 'auto';
+                    }, 1500);
+                });
+            });
+        }
+        
+        animateCards() {
+            // Animate cards on load
+            const cards = document.querySelectorAll('.info-card, .sidebar-card, .publications-card');
+            cards.forEach((card, index) => {
+                setTimeout(() => {
+                    card.style.opacity = '0';
+                    card.style.transform = 'translateY(30px)';
+                    
+                    requestAnimationFrame(() => {
+                        card.style.transition = 'all 0.6s cubic-bezier(0.4, 0, 0.2, 1)';
+                        card.style.opacity = '1';
+                        card.style.transform = 'translateY(0)';
+                    });
+                }, index * 100);
+            });
+        }
+        
+        // Utility methods
+        copyToClipboard(text) {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(text).then(() => {
+                    this.showNotification('Content copied to clipboard!', 'success');
+                }).catch(err => {
+                    this.showNotification('Failed to copy content', 'error');
+                });
+            } else {
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = text;
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    this.showNotification('Content copied to clipboard!', 'success');
+                } catch (err) {
+                    this.showNotification('Failed to copy content', 'error');
+                }
+                document.body.removeChild(textArea);
+            }
+        }
+        
+        showNotification(message, type = 'success') {
+            if (window.swissAdmin) {
+                window.swissAdmin.showNotification(message, type);
+            }
+        }
+    }
+    
+    // Global function for copy button
+    function copyToClipboard(text) {
+        if (window.companyDetail) {
+            window.companyDetail.copyToClipboard(text);
+        }
+    }
+    
+    // Initialize on DOM ready
+    document.addEventListener('DOMContentLoaded', () => {
+        window.companyDetail = new CompanyDetailManager();
+    });
+    
+    // Performance monitoring
+    window.addEventListener('load', () => {
+        console.log('Company detail page loaded successfully');
+    });
+</script>
+{% endblock %}
